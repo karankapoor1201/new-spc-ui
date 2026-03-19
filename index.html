@@ -1,0 +1,329 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Advanced UI</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body { background:#f4f7f6; font-family:sans-serif; }
+.card { width:1000px; margin:auto; border:2px solid #333; }
+.header-section { background:#e9ecef; padding:15px; border-bottom:2px solid #ccc; }
+.table-box {
+    border:1px solid #333;
+    display:grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap:5px;
+    padding:10px;
+    max-width:450px;
+    margin:auto;
+}
+.cell {
+    padding:8px;
+    background:#fff;
+    border:1px solid #ccc;
+    cursor:pointer;
+    text-align:center;
+}
+.cell:hover { background:#d1ffdb; }
+.selected { background:#28a745; color:#fff; }
+.readonly { background:#e0e0e0; }
+.invalid-field { border:2px solid red !important; }
+input[type=number]::-webkit-inner-spin-button,
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; }
+</style>
+</head>
+<body>
+
+<div class="container mt-4">
+<div class="card">
+<div class="header-section text-center">
+<h4 class="text-secondary">New Adv UI</h4>
+
+<!-- Row 1: Operator | Job No | Part No -->
+<div class="row g-3 mb-3 justify-content-center">
+<div class="col-md-2">
+<label>Operator</label>
+<input type="number" min="0" class="form-control session-field" id="operatorInput" placeholder="Operator">
+</div>
+<div class="col-md-2">
+<label>Job No</label>
+<input type="number" min="0" class="form-control session-field" id="jobNoInput" placeholder="Job No">
+</div>
+<div class="col-md-2">
+<label>Part No</label>
+<select class="form-control session-field" id="partSelect" onchange="updateRanges()">
+<option value="">Select Part</option>
+<option value="400">400</option>
+<option value="383">383</option>
+<option value="ex3">Example 3</option>
+<option value="ex4">Example 4</option>
+<option value="ex5">Example 5</option>
+</select>
+</div>
+</div>
+
+<!-- Row 2: Batch | Machine | Shift -->
+<div class="row g-3 mb-3 justify-content-center">
+<div class="col-md-2">
+<label>Batch</label>
+<input type="text" class="form-control session-field" id="batchInput" placeholder="Batch">
+</div>
+<div class="col-md-2">
+<label>Machine</label>
+<select class="form-control session-field" id="machineSelect">
+<option value="">Select Machine</option>
+<option>JCEMC1</option>
+<option>JCEMC2</option>
+<option>JCEMC3</option>
+<option>JCEMC4</option>
+<option>JCEMC5</option>
+</select>
+</div>
+<div class="col-md-2">
+<label>Shift</label>
+<select class="form-control session-field" id="shiftSelect">
+<option value="">Select Shift</option>
+<option>A</option>
+<option>B</option>
+<option>C</option>
+<option>Team 1</option>
+<option>Team 2</option>
+<option>Team 3</option>
+<option>Team 4</option>
+</select>
+</div>
+</div>
+
+<!-- Row 3: Lock Details -->
+<div class="row g-3 mb-3 justify-content-center">
+<div class="col-md-2">
+<button class="btn btn-primary w-100" id="lockDetailsBtn" onclick="toggleDetailsLock()">🔒 Lock Details</button>
+</div>
+</div>
+
+<!-- Row 4: Sample No | Date/Time -->
+<div class="row g-3 mb-3 justify-content-center">
+<div class="col-md-2">
+<label>Sample No</label>
+<input type="number" id="sampleNumber" class="form-control readonly" value="1" readonly>
+</div>
+<div class="col-md-3">
+<label>Date / Time</label>
+<input type="text" id="dateTime" class="form-control readonly" readonly>
+</div>
+</div>
+
+</div> <!-- header end -->
+
+<div class="card-body text-center">
+
+<h5>Height Selection (Max 6)</h5>
+<div id="heightTable" class="table-box"></div>
+<p>Selected: <span id="selectedValues"></span></p>
+<button class="btn btn-sm btn-danger mb-2" onclick="resetHeight()">Reset Height</button>
+<h5>Mean Height</h5>
+<input id="meanHeight" class="form-control readonly text-center" readonly>
+
+<hr>
+
+<h5>Width Selection</h5>
+<div id="widthTable" class="table-box"></div>
+<p>Selected Width: <span id="widthValue"></span></p>
+
+<hr>
+<h5>Comments</h5>
+<textarea class="form-control mb-3" rows="3" id="commentBox" placeholder="Enter remarks if required..."></textarea>
+
+<div class="d-flex gap-3 mt-3 justify-content-center">
+<button class="btn btn-warning" onclick="previousSample()">Previous</button>
+<button class="btn btn-success" onclick="saveNext()">Save & Next</button>
+<button class="btn btn-secondary" onclick="resetForm()">Reset</button>
+<button class="btn btn-danger" onclick="exitApp()">Exit</button>
+</div>
+
+</div>
+</div>
+</div>
+
+<script>
+// ----- Data storage -----
+let savedSamples = [];
+let heightValues = [];
+let widthValue = null;
+let detailsLocked = false;
+
+// ----- Prevent arrow key change on number input -----
+document.querySelectorAll('input[type=number]').forEach(i => {
+    i.addEventListener('keydown', e => {
+        if(['ArrowUp','ArrowDown'].includes(e.key)) e.preventDefault();
+    });
+});
+
+// ----- Lock Details -----
+function toggleDetailsLock(){
+    detailsLocked = !detailsLocked;
+    document.querySelectorAll('.session-field').forEach(f => f.disabled = detailsLocked);
+    document.getElementById("lockDetailsBtn").innerText = detailsLocked ? "🔓 Unlock Details" : "🔒 Lock Details";
+}
+
+// ----- Update Ranges (Height & Width) -----
+function updateRanges(){
+    const part = document.getElementById("partSelect").value;
+    if(part==="383") { createHeightTable(0.400,0.415,6); createWidthTable(6.0,6.8); }
+    else if(part==="400") { createHeightTable(0.395,0.410,6); createWidthTable(4.4,5.0); }
+    else if(part==="ex3") { createHeightTable(0.200,0.207,6); createWidthTable(3.0,3.5); }
+    else if(part==="ex4") { createHeightTable(0.300,0.305,6); createWidthTable(4.0,4.5); }
+    else if(part==="ex5") { createHeightTable(0.500,0.510,6); createWidthTable(5.0,5.7); }
+}
+
+// ----- Create Height Table -----
+function createHeightTable(min,max,maxSelect){
+    heightValues=[];
+    document.getElementById('selectedValues').innerText="";
+    document.getElementById('meanHeight').value="";
+    const table = document.getElementById('heightTable');
+    table.innerHTML="";
+    for(let i=min; i<=max+0.0001; i+=0.001){
+        let val = i.toFixed(3);
+        let div = document.createElement('div');
+        div.className='cell';
+        div.innerText=val;
+        div.onclick = function(){
+            if(heightValues.length>=maxSelect) return;
+            heightValues.push(val);
+            div.classList.add('selected');
+            updateMean();
+            updateDisplay();
+        };
+        table.appendChild(div);
+    }
+}
+
+// ----- Create Width Table -----
+function createWidthTable(min,max){
+    widthValue=null;
+    document.getElementById('widthValue').innerText="";
+    const table = document.getElementById('widthTable');
+    table.innerHTML="";
+    for(let i=min; i<=max+0.001; i+=0.1){
+        let val = i.toFixed(1);
+        let div = document.createElement('div');
+        div.className='cell';
+        div.innerText=val;
+        div.onclick = function(){
+            widthValue=val;
+            document.getElementById('widthValue').innerText=val;
+            document.querySelectorAll('#widthTable .cell').forEach(c=>c.classList.remove('selected'));
+            div.classList.add('selected');
+        };
+        table.appendChild(div);
+    }
+}
+
+// ----- Update Display -----
+function updateDisplay(){ document.getElementById('selectedValues').innerText = heightValues.join(", "); }
+
+// ----- Mean Calculation -----
+function updateMean(){
+    if(heightValues.length===0) { document.getElementById('meanHeight').value=""; return; }
+    let sum = heightValues.reduce((a,b)=>a+parseFloat(b),0);
+    let mean = sum/heightValues.length;
+    document.getElementById('meanHeight').value=mean.toFixed(3);
+}
+
+// ----- Reset Height -----
+function resetHeight(){
+    heightValues=[];
+    document.getElementById('selectedValues').innerText="";
+    document.getElementById('meanHeight').value="";
+    document.querySelectorAll('#heightTable .cell').forEach(c=>c.classList.remove('selected'));
+}
+
+// ----- Validation & Save Next -----
+function saveNext(){
+    let valid=true;
+    const req=['operatorInput','jobNoInput','partSelect','batchInput','machineSelect','shiftSelect'];
+    req.forEach(id=>{
+        let f=document.getElementById(id);
+        if(!f.value){ f.classList.add('invalid-field'); valid=false; } else { f.classList.remove('invalid-field'); }
+    });
+    if(heightValues.length===0){ valid=false; alert("Select height values"); return; }
+    if(!widthValue){ valid=false; alert("Select width"); return; }
+    if(!valid) { alert("Fill required fields"); return; }
+
+    const sampleNo=parseInt(document.getElementById('sampleNumber').value);
+    const dateTime=new Date().toLocaleString();
+    savedSamples[sampleNo-1]={
+        sampleNo, dateTime,
+        operator: document.getElementById('operatorInput').value,
+        jobNo: document.getElementById('jobNoInput').value,
+        partNo: document.getElementById('partSelect').value,
+        batch: document.getElementById('batchInput').value,
+        machine: document.getElementById('machineSelect').value,
+        shift: document.getElementById('shiftSelect').value,
+        heights: [...heightValues],
+        width: widthValue,
+        comment: document.getElementById('commentBox').value
+    };
+
+    document.getElementById('dateTime').value=dateTime;
+    document.getElementById('sampleNumber').value=sampleNo+1;
+
+    // Reset only height & width for next sample
+    resetHeight();
+    document.querySelectorAll('#widthTable .cell').forEach(c=>c.classList.remove('selected'));
+    widthValue=null; document.getElementById('widthValue').innerText="";
+
+    alert(`Sample ${sampleNo} Saved!`);
+}
+
+// ----- Previous Sample -----
+function previousSample(){
+    if(savedSamples.length===0){ alert("No previous data"); return; }
+    const last=savedSamples[savedSamples.length-1];
+    document.getElementById('sampleNumber').value=last.sampleNo;
+    document.getElementById('dateTime').value=last.dateTime;
+    document.getElementById('operatorInput').value=last.operator;
+    document.getElementById('jobNoInput').value=last.jobNo;
+    document.getElementById('partSelect').value=last.partNo;
+    document.getElementById('batchInput').value=last.batch;
+    document.getElementById('machineSelect').value=last.machine;
+    document.getElementById('shiftSelect').value=last.shift;
+
+    updateRanges(); // load tables
+    heightValues=[...last.heights];
+    updateDisplay(); updateMean();
+    document.querySelectorAll('#heightTable .cell').forEach(c=>{
+        if(heightValues.includes(c.innerText)) c.classList.add('selected');
+    });
+    widthValue=last.width;
+    document.getElementById('widthValue').innerText=widthValue;
+    document.querySelectorAll('#widthTable .cell').forEach(c=>{ if(c.innerText===widthValue) c.classList.add('selected'); });
+    document.getElementById('commentBox').value=last.comment;
+}
+
+// ----- Reset Form -----
+function resetForm(){
+    document.getElementById('sampleNumber').value=1;
+    document.getElementById('dateTime').value="";
+    document.getElementById('partSelect').value="";
+    document.getElementById('jobNoInput').value="";
+    document.getElementById('batchInput').value="";
+    document.getElementById('machineSelect').value="";
+    document.getElementById('shiftSelect').value="";
+    document.getElementById('operatorInput').value="";
+    document.getElementById('commentBox').value="";
+    resetHeight();
+    document.querySelectorAll('#widthTable .cell').forEach(c=>c.classList.remove('selected'));
+    widthValue=null;
+}
+
+// ----- Exit App -----
+function exitApp(){ alert("Exiting Batch (Demo)"); }
+
+</script>
+</body>
+</html>
+
